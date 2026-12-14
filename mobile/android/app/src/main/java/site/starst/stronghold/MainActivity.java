@@ -56,6 +56,11 @@ public class MainActivity extends BridgeActivity {
         // padding is wanted here: consume the insets and let the CSS own them.
         if (bridge != null && bridge.getWebView() != null) {
             ViewCompat.setOnApplyWindowInsetsListener(bridge.getWebView(), (v, insets) -> WindowInsetsCompat.CONSUMED);
+            // Belt and braces for the same report: even if a WebView / system build ignores the consumed insets and
+            // leaves a sub-pixel strip at an edge, it must show the game's own backdrop, never the light default
+            // (the theme's @null background falls back to a light system default on some OEM WebViews). The 2D board
+            // paints 0x0a0e0d itself (render/app.js backgroundColor); matching it makes any residual strip invisible.
+            bridge.getWebView().setBackgroundColor(0xff0a0e0d);
         }
         jsonExportBridge = new JsonExportBridge(this);
         if (bridge != null) bridge.getWebView().addJavascriptInterface(jsonExportBridge, "StrongholdSaveBridge");

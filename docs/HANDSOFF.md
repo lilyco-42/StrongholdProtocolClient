@@ -52,6 +52,20 @@ gh workflow run auto-sync.yml -f action=auto -f live_ref=deploy/prod -f payload_
 `schedule` 仍然是 `report`（每天一次，只量不推）。**不建议**直接把 schedule 改成 `auto`：那意味着上游任何时候发版都会在凌晨自动上线。
 `auto` 是"人在旁边点了按钮"的那一条。
 
+### 发布顺序：`stable.json` 是发布开关，只能最后动
+
+2026-10-18 的 c48 事故（0.3.1 代码 + 0.3.0 素材推给所有客户端，立绘全空）就出在把切包和推指针混成一步。
+从那以后 `cut-payload.yml` 的 `pointer` 输入默认 `no`，**指针必须由人显式 `-f pointer=yes` 才动**。
+任何一次发布的顺序都是：
+
+1. `cut-payload -f pointer=no`（默认）：过闸门、出包和清单、`publish=draft`；
+2. **自己真机装一次这一刀**：进游戏、看立绘、打一把对局，确认代码与美术配套（`docs/AUTO-UPDATE.md` 的 artDigest 闸门只能证明"素材没变"，证明不了"新代码不需要新素材"）；
+3. 真机验过之后再 `cut-payload -f pointer=yes` 把 `stable.json` 往前挪；客户端下次启动才会吃到这一刀。
+
+回滚：把指针写回上一刀（例如 `payload-v0.3.0-c46`），已经吃过坏刀的机器会因为 `appliedCut != pointer.cut` 自动再吃一次回退增量；
+起不来的机器用 `StrongholdProtocol.exe --reset-payload` 退回安装包内置那份。
+**禁止**把 `pointer=yes` 加进任何自动 lane（auto-sync / publish-release / schedule）——那是把发布开关交给机器。
+
 ## 2. 通用客户端（设计，下一步）
 
 ### 思想倒过来的那一刀

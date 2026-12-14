@@ -50,8 +50,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: tauri/src-tauri
-          cache-workspaces: tauri/src-tauri
-          save-always: true
+          save-if: true
           key: payload-${{ hashFiles('tauri/src-tauri/Cargo.lock') }}
 
       - name: 下载并解压 payload

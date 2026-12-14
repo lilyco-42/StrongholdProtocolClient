@@ -146,14 +146,20 @@ jobs:
       - name: 将 cargo bin 加入 PATH
         run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
+      # 注意：step 级 if 不能用 secrets 上下文（GitHub 只允许 job 级 if 用 secrets），
+      # 否则报 "Unrecognized named-value: 'secrets'"。改为在 run 内用 env 注入的
+      # QUARK_COOKIE 判断，没配就优雅跳过，不影响 Release 主流程。
       - name: 上传到夸克网盘（GitHub-Releases/lilyco/<TAG>）
-        if: ${{ secrets.QUARK_COOKIE != '' }}
         env:
           QUARK_COOKIE: ${{ secrets.QUARK_COOKIE }}
           QUARK_PARENT: ${{ inputs.quark_parent_fid }}
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          if [ -z "${QUARK_COOKIE:-}" ]; then
+            echo "::notice::未配置 QUARK_COOKIE，跳过夸克网盘镜像（不影响 Release）"
+            exit 0
+          fi
           QUARKPARENT="${QUARK_PARENT:-f495ae415d644980985b3e7ce3838b71}"
           echo "夸克父目录 (lilyco) fid: $QUARKPARENT"
           quarkpan --version

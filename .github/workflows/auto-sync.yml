@@ -386,12 +386,13 @@ jobs:
           echo "✓ 已推 $LIVE @ $LOCAL —— 服务端的 deploy hook/timer 会在几分钟内把这一刀上线"
           echo "  回滚：git fetch origin && git reset --hard $PREV_ONLINE && git push --force-with-lease origin HEAD:refs/heads/$LIVE"
 
-      # 两种"要人"的情况：① 上面那一步自己败了（冲突/套件红/缺素材）；② 连试都没资格试 ——
+      # 两种"要人"的情况：① 上面那一步自己败了 —— 包括 outcome 还没来得及写就败在拉素材 / npm install
+      # 那种（旧版要求 outcome 非空，于是这些恰好最需要人看见的红灯反而没有 issue）；② 连试都没资格试 ——
       # 量代价那一步就已经报了冲突或补丁打不上。第二种最容易变成"没人看见的红灯"：lane 是绿的，
       # 报告躺在 artifact 里，而服务端一直停在老版本上。所以这里两条都要叫人。
       - name: 需要人处理时落成 issue
         if: |
-          (failure() && steps.auto.outputs.outcome != '')
+          (env.MODE == 'auto' && failure())
           || (env.MODE == 'auto' && steps.up.outputs.up_to_date == 'no'
               && (steps.try.outputs.conflicts != '0' || steps.try.outputs.patch != 'ok'))
         env:
@@ -423,6 +424,28 @@ jobs:
             gh label create auto-sync --force -R "${{ github.repository }}" >/dev/null
             gh issue create -R "${{ github.repository }}" --title "$TITLE" --label auto-sync --body "$BODY"
           fi
+
+      # 闭环的那一半：上游那一刀真的合进 LIVE 了（或 LIVE 本来就包含它），就把之前为这一刀开的
+      # "需要人" issue 自动关掉。否则 issue 会永远挂着，即使服务端已经跟上 —— #19 就是这种 stale 跟踪。
+      # gated（全绿但 AUTO_SYNC_LIVE=off）不算闭环：它什么都没推，人的决定还在。
+      - name: 同步成功后关掉对应的「需要人」issue
+        if: |
+          env.MODE == 'auto' && !failure()
+          && (steps.auto.outputs.outcome == 'pushed' || steps.auto.outputs.outcome == 'already')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OUTCOME: ${{ steps.auto.outputs.outcome }}
+          NEWEST: ${{ steps.up.outputs.newest }}
+          LIVE: ${{ env.LIVE_REF }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          for n in $(gh issue list -R "${{ github.repository }}" --label auto-sync --state open \
+                     --limit 50 --json number --jq '.[].number'); do
+            gh issue comment -R "${{ github.repository }}" "$n" --body "auto-sync 已闭环：上游 \`${NEWEST}\` 已在 \`${LIVE}\`（outcome=\`${OUTCOME}\`）。证据：${RUN_URL}。自动关闭。"
+            gh issue close -R "${{ github.repository }}" "$n"
+            echo "已关闭 issue #$n"
+          done
 
       - name: 存档报告
         if: always()
